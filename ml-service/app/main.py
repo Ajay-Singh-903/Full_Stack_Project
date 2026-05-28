@@ -50,6 +50,12 @@ class RecommendRequest(BaseModel):
     top_k: int = 12
 
 
+class SimilarRequest(BaseModel):
+    catalog: list[CatalogItem]
+    product_id: str
+    top_k: int = 10
+
+
 def _content_matrix(catalog: list[CatalogItem]) -> np.ndarray:
     docs = []
     for p in catalog:
@@ -174,3 +180,57 @@ def recommend(body: RecommendRequest) -> dict[str, Any]:
         )
 
     return {"recommendations": recs}
+
+
+@app.post("/recommendations/personalized")
+def recommend_personalized(body: RecommendRequest) -> dict[str, Any]:
+    return recommend(body)
+
+
+@app.post("/recommendations/trending")
+def recommend_trending(body: RecommendRequest) -> dict[str, Any]:
+    # Cold-start fallback: eco-aware ranking with light popularity prior via content centroid.
+    if not body.catalog:
+        return {"recommendations": []}
+    content = _content_matrix(body.catalog)
+    ids = [p.product_id for p in body.catalog]
+    eco = np.array([p.eco_score for p in body.catalog], dtype=np.float64)
+    eco_n = eco / max(float(eco.max()), 1.0)
+    centroid = content.mean(axis=0, keepdims=True) if content.size else np.zeros((1, 0))
+    content_score = cosine_similarity(content, centroid).ravel() if content.size else np.zeros(len(body.catalog))
+    score = 0.6 * content_score + 0.4 * eco_n
+    top_k = max(1, min(body.top_k, 50))
+    order = np.argsort(-score)[:top_k]
+    return {
+        "recommendations": [
+            {
+                "product_id": ids[i],
+                "hybrid_score": float(score[i]),
+                "breakdown": {"mode": "trending", "eco_score": float(body.catalog[i].eco_score)},
+            }
+            for i in order
+        ]
+    }
+
+
+@app.post("/recommendations/similar")
+def recommend_similar(body: SimilarRequest) -> dict[str, Any]:
+    if not body.catalog:
+        return {"product_id": body.product_id, "recommendations": []}
+    ids = [p.product_id for p in body.catalog]
+    if body.product_id not in ids:
+        return {"product_id": body.product_id, "recommendations": []}
+    content = _content_matrix(body.catalog)
+    idx = ids.index(body.product_id)
+    sims = cosine_similarity(content, content[idx].reshape(1, -1)).ravel()
+    sims[idx] = -1
+    top_k = max(1, min(body.top_k, 50))
+    order = np.argsort(-sims)[:top_k]
+    return {
+        "product_id": body.product_id,
+        "recommendations": [
+            {"product_id": ids[i], "similarity_score": float(sims[i]), "hybrid_score": float(sims[i])}
+            for i in order
+            if sims[i] >= 0
+        ],
+    }

@@ -5,11 +5,10 @@
 export function computeEcoPointsForOrder(lines) {
   let points = 0;
   for (const line of lines) {
-    const qty = line.quantity;
-    const eco = line.ecoScoreAtPurchase ?? 50;
-    /** Base: eco tier * qty; bump for very green items */
-    const tier = eco >= 85 ? 1.4 : eco >= 70 ? 1.1 : 0.9;
-    points += Math.round(tier * eco * 0.05 * qty);
+    const qty = Math.max(1, Number(line.quantity || 1));
+    const eco = Math.max(0, Number(line.ecoScoreAtPurchase ?? 50));
+    // Spec formula: earnedPoints = floor(ecoScore / 10), per item quantity.
+    points += Math.floor(eco / 10) * qty;
   }
   return Math.max(0, points);
 }

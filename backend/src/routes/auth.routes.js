@@ -6,6 +6,14 @@ import { requireAuth } from "../middleware/auth.middleware.js";
 
 const router = Router();
 
+function uniqueWelcomeEcoPoints(email) {
+  // Deterministic per-user starting points: 20..69
+  const s = String(email || "").toLowerCase().trim();
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 1000003;
+  return 20 + (h % 50);
+}
+
 router.post("/register", async (req, res, next) => {
   try {
     const { email, password, displayName } = req.body;
@@ -17,7 +25,13 @@ router.post("/register", async (req, res, next) => {
       return res.status(409).json({ message: "Email already registered" });
     }
     const passwordHash = await bcrypt.hash(password, 10);
-    const user = await User.create({ email, passwordHash, displayName: displayName || "" });
+    const user = await User.create({
+      email,
+      name: displayName || "",
+      passwordHash,
+      displayName: displayName || "",
+      ecoPoints: uniqueWelcomeEcoPoints(email),
+    });
     const token = jwt.sign({ sub: user._id.toString() }, process.env.JWT_SECRET || "dev-insecure", {
       expiresIn: "7d",
     });
@@ -27,7 +41,12 @@ router.post("/register", async (req, res, next) => {
         id: user._id,
         email: user.email,
         displayName: user.displayName,
-        ecoPoints: user.ecoPoints,
+        name: user.name || user.displayName || "",
+        ecoPoints: user.ecoPoints + (user.cartEcoPoints || 0),
+        baseEcoPoints: user.ecoPoints,
+        cartEcoPoints: user.cartEcoPoints || 0,
+        totalEarnedPoints: user.totalEarnedPoints || 0,
+        totalRedeemedPoints: user.totalRedeemedPoints || 0,
       },
     });
   } catch (e) {
@@ -54,7 +73,12 @@ router.post("/login", async (req, res, next) => {
         id: user._id,
         email: user.email,
         displayName: user.displayName,
-        ecoPoints: user.ecoPoints,
+        name: user.name || user.displayName || "",
+        ecoPoints: user.ecoPoints + (user.cartEcoPoints || 0),
+        baseEcoPoints: user.ecoPoints,
+        cartEcoPoints: user.cartEcoPoints || 0,
+        totalEarnedPoints: user.totalEarnedPoints || 0,
+        totalRedeemedPoints: user.totalRedeemedPoints || 0,
       },
     });
   } catch (e) {
@@ -72,7 +96,12 @@ router.get("/me", requireAuth, async (req, res, next) => {
       id: user._id,
       email: user.email,
       displayName: user.displayName,
-      ecoPoints: user.ecoPoints,
+      name: user.name || user.displayName || "",
+      ecoPoints: user.ecoPoints + (user.cartEcoPoints || 0),
+      baseEcoPoints: user.ecoPoints,
+      cartEcoPoints: user.cartEcoPoints || 0,
+      totalEarnedPoints: user.totalEarnedPoints || 0,
+      totalRedeemedPoints: user.totalRedeemedPoints || 0,
     });
   } catch (e) {
     next(e);

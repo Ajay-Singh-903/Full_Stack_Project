@@ -10,19 +10,59 @@ import productRoutes from "./routes/product.routes.js";
 import orderRoutes from "./routes/order.routes.js";
 import recommendationRoutes from "./routes/recommendation.routes.js";
 import feedbackRoutes from "./routes/feedback.routes.js";
+import cartRoutes from "./routes/cart.routes.js";
+import interactionRoutes from "./routes/interaction.routes.js";
+import { Product } from "./models/Product.model.js";
+import { DEMO_PRODUCTS } from "./data/demoProducts.js";
 
 const app = express();
 const port = process.env.PORT || 5000;
 
 await connectDb();
 
+// Auto-seed demo catalog in development so the app is runnable out-of-the-box.
+if (process.env.NODE_ENV !== "production" && String(process.env.AUTO_SEED_DEMO || "true").toLowerCase() === "true") {
+  try {
+    const count = await Product.countDocuments();
+    if (count === 0) {
+      await Product.insertMany(DEMO_PRODUCTS);
+    } else {
+    }
+  } catch (e) {
+  }
+}
+
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || "http://localhost:5173",
+    origin: (origin, cb) => {
+      // Allow same-origin / curl / server-side requests
+      if (!origin) return cb(null, true);
+
+      // In production, respect explicit allowlist only.
+      if (process.env.NODE_ENV === "production") {
+        const allowed = process.env.FRONTEND_URL;
+        return cb(null, Boolean(allowed && origin === allowed));
+      }
+
+      const allowed = new Set(
+        String(process.env.FRONTEND_URL || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      );
+      // Vite dev server may auto-increment ports when 5173 is taken.
+      const isViteLocal = /^http:\/\/localhost:517\d$/.test(origin);
+      if (isViteLocal || allowed.has(origin)) return cb(null, true);
+      return cb(null, false);
+    },
     credentials: true,
   })
 );
 app.use(express.json());
+app.use((req, _res, next) => {
+  console.log(`[api] ${req.method} ${req.originalUrl}`);
+  next();
+});
 app.use(cookieParser());
 app.use(
   session({
@@ -47,6 +87,14 @@ app.use("/api/products", productRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/recommendations", recommendationRoutes);
 app.use("/api/feedback", feedbackRoutes);
+app.use("/api/cart", cartRoutes);
+app.use("/api/interactions", interactionRoutes);
+
+// Aliases without /api for compatibility with requested contract.
+app.use("/products", productRoutes);
+app.use("/cart", cartRoutes);
+app.use("/interactions", interactionRoutes);
+app.use("/recommendations", recommendationRoutes);
 
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, service: "backend" });

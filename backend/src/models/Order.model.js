@@ -13,13 +13,17 @@ const orderLineSchema = new mongoose.Schema(
 const orderSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    products: { type: [orderLineSchema], default: [] },
     lines: { type: [orderLineSchema], required: true },
     /** Sum of line items before eco-points discount */
     subtotal: { type: Number, required: true, min: 0 },
     /** Amount charged after eco-points discount */
     total: { type: Number, required: true, min: 0 },
+    finalAmount: { type: Number, default: 0, min: 0 },
     ecoPointsEarned: { type: Number, default: 0, min: 0 },
+    ecoPointsUsed: { type: Number, default: 0, min: 0 },
     ecoPointsRedeemed: { type: Number, default: 0, min: 0 },
+    discountApplied: { type: Number, default: 0, min: 0 },
     discountFromEcoPoints: { type: Number, default: 0, min: 0 },
     status: {
       type: String,

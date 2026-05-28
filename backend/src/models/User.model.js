@@ -12,10 +12,14 @@ const sessionActivitySchema = new mongoose.Schema(
 
 const userSchema = new mongoose.Schema(
   {
+    name: { type: String, trim: true, default: "" },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String, required: true, select: false },
     displayName: { type: String, trim: true },
     ecoPoints: { type: Number, default: 0, min: 0 },
+    totalEarnedPoints: { type: Number, default: 0, min: 0 },
+    totalRedeemedPoints: { type: Number, default: 0, min: 0 },
+    cartEcoPoints: { type: Number, default: 0, min: 0 },
     /** Browsing / interaction history for personalization */
     interactionHistory: [
       {
@@ -27,6 +31,19 @@ const userSchema = new mongoose.Schema(
     ],
     /** Recent session events (capped in app logic if needed) */
     sessionActivity: [sessionActivitySchema],
+    cartItems: [
+      {
+        productId: { type: mongoose.Schema.Types.ObjectId, ref: "Product" },
+        quantity: { type: Number, min: 1, default: 1 },
+      },
+    ],
+    purchaseHistory: [
+      {
+        productId: { type: mongoose.Schema.Types.ObjectId, ref: "Product" },
+        quantity: { type: Number, min: 1, default: 1 },
+        at: { type: Date, default: Date.now },
+      },
+    ],
   },
   { timestamps: true }
 );

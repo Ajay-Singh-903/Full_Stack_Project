@@ -2,13 +2,15 @@ import { Router } from "express";
 import { Product } from "../models/Product.model.js";
 import { optionalAuth } from "../middleware/auth.middleware.js";
 import { User } from "../models/User.model.js";
+import { DEMO_PRODUCTS } from "../data/demoProducts.js";
 
 const router = Router();
 
 router.get("/", optionalAuth, async (req, res, next) => {
   try {
     const { category, q, minEco, sort } = req.query;
-    const filter = { isActive: true };
+    // Treat legacy docs with missing isActive as active.
+    const filter = { isActive: { $ne: false } };
     if (category) filter.category = category;
     if (minEco != null && minEco !== "") filter.ecoScore = { $gte: Number(minEco) };
     if (q) {
@@ -32,7 +34,7 @@ router.get("/", optionalAuth, async (req, res, next) => {
 router.get("/:id", optionalAuth, async (req, res, next) => {
   try {
     const p = await Product.findById(req.params.id).lean();
-    if (!p || !p.isActive) {
+    if (!p || p.isActive === false) {
       return res.status(404).json({ message: "Product not found" });
     }
     if (req.userId) {
@@ -57,44 +59,18 @@ router.post("/seed-demo", async (req, res, next) => {
     if (process.env.NODE_ENV === "production") {
       return res.status(403).json({ message: "Disabled" });
     }
-    const count = await Product.countDocuments();
-    if (count > 0) {
-      return res.json({ message: "Products already exist", count });
+    const existing = await Product.find({ name: { $in: DEMO_PRODUCTS.map((p) => p.name) } })
+      .select({ name: 1 })
+      .lean();
+    const existingNames = new Set(existing.map((x) => x.name));
+    const missing = DEMO_PRODUCTS.filter((p) => !existingNames.has(p.name));
+    if (missing.length === 0) {
+      const count = await Product.countDocuments();
+      return res.json({ message: "Demo products already seeded", count });
     }
-    const demo = [
-      {
-        name: "Organic Cotton T-Shirt",
-        category: "Apparel",
-        tags: ["organic", "fair-trade", "cotton"],
-        price: 29.99,
-        ecoScore: 88,
-        carbonKgPerUnit: 2.1,
-        stock: 50,
-        description: "GOTS certified organic cotton.",
-      },
-      {
-        name: "Bamboo Travel Mug",
-        category: "Home",
-        tags: ["bamboo", "reusable", "plastic-free"],
-        price: 18.5,
-        ecoScore: 92,
-        carbonKgPerUnit: 0.8,
-        stock: 120,
-        description: "Lightweight bamboo shell, stainless interior.",
-      },
-      {
-        name: "Refurbished Smartphone",
-        category: "Electronics",
-        tags: ["refurbished", "e-waste", "warranty"],
-        price: 349,
-        ecoScore: 72,
-        carbonKgPerUnit: 55,
-        stock: 15,
-        description: "Certified refurb with 1-year warranty.",
-      },
-    ];
-    await Product.insertMany(demo);
-    res.status(201).json({ inserted: demo.length });
+    await Product.insertMany(missing);
+    const count = await Product.countDocuments();
+    res.status(201).json({ inserted: missing.length, total: count });
   } catch (e) {
     next(e);
   }

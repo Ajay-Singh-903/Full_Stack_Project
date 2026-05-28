@@ -51,12 +51,30 @@ export function AuthProvider({ children }) {
 
   const logout = () => {
     localStorage.removeItem("token");
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith("cart_v2:"))
+      .forEach((k) => localStorage.removeItem(k));
+    window.dispatchEvent(new Event("eco:logout"));
     setUser(null);
   };
 
+  const updateUserEco = useCallback((ecoPatch) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        ecoPoints: ecoPatch?.ecoPoints ?? prev.ecoPoints,
+        baseEcoPoints: ecoPatch?.baseEcoPoints ?? prev.baseEcoPoints,
+        cartEcoPoints: ecoPatch?.cartEcoPoints ?? prev.cartEcoPoints,
+        totalEarnedPoints: ecoPatch?.totalEarnedPoints ?? prev.totalEarnedPoints,
+        totalRedeemedPoints: ecoPatch?.totalRedeemedPoints ?? prev.totalRedeemedPoints,
+      };
+    });
+  }, []);
+
   const value = useMemo(
-    () => ({ user, loading, login, register, logout, refresh }),
-    [user, loading, login, register, logout, refresh]
+    () => ({ user, loading, login, register, logout, refresh, updateUserEco }),
+    [user, loading, login, register, logout, refresh, updateUserEco]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
